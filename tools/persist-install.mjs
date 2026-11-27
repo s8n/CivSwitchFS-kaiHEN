@@ -23,6 +23,7 @@ function sha256(bytes) {
 
 function sendAndWait(host, port, code, timeoutMs = 60_000) {
     let payload;
+
     if (Buffer.isBuffer(code)) {
         payload = code;
     } else {
@@ -39,24 +40,34 @@ function sendAndWait(host, port, code, timeoutMs = 60_000) {
             socket.destroy();
         }, timeoutMs);
         function finish(error, value) {
-            if (settled) return;
+            if (settled) {
+                return;
+            }
+
             settled = true;
             clearTimeout(timeout);
-            if (error) reject(error);
-            else resolve(value);
+
+            if (error) {
+                reject(error);
+            } else {
+                resolve(value);
+            }
         }
         socket.once("connect", () => socket.end(payload));
-        // Show logs when available, without requiring a loader relay.
+        // Show the logs when there are any, without needing a loader relay.
         socket.on("data", chunk => chunks.push(chunk));
-        socket.once("end", () => finish(
-            null, Buffer.concat(chunks).toString("utf8")));
+        socket.once("end", () => finish(null, Buffer.concat(chunks).toString("utf8")));
         socket.once("error", error => finish(error));
         socket.once("close", hadError => {
-            if (settled) return;
+            if (settled) {
+                return;
+            }
+
             if (hadError) {
                 finish(new Error("Connection to the loader was interrupted"));
                 return;
             }
+
             finish(new Error("The loader closed before the command completed"));
         });
     });
@@ -64,27 +75,33 @@ function sendAndWait(host, port, code, timeoutMs = 60_000) {
 
 async function runPayload(host, port, body, cleanup = false) {
     let dispose = "";
+
     if (cleanup) {
-        dispose = "finally{" +
-            "window.__cfsPersistInstaller.dispose();" +
-            "delete window.__cfsPersistInstaller;}";
+        dispose = "finally{window.__cfsPersistInstaller.dispose();delete window.__cfsPersistInstaller;}";
     }
-    const code = "(async function(){try{" + body + "}" +
-        "catch(error){await log('Installation failed: '+String(" +
-        "error && error.message ? error.message : error));" +
-        "await log(String(error && error.stack ? error.stack : '')" +
-        ".slice(0, 400));}" +
+
+    const code = "(async function(){try{" + body + "}catch(error){await log('Installation failed: '+String(" +
+        "error && error.message ? error.message : error));await log(String(error && error.stack ? error.stack : '').slice(0, 400));}" +
         dispose + "})()";
     const output = await sendAndWait(host, port, code, 300_000);
+
     if (output) {
         process.stdout.write(output);
-        if (!output.endsWith("\n")) process.stdout.write("\n");
+
+        if (!output.endsWith("\n")) {
+            process.stdout.write("\n");
+        }
     }
+
     const failureLine = output.split(/\r?\n/).find(line =>
         line.startsWith("Installation failed: ") ||
         line.startsWith("Error in payload: ")
     );
-    if (failureLine) throw new Error(failureLine);
+
+    if (failureLine) {
+        throw new Error(failureLine);
+    }
+
     return output;
 }
 
@@ -93,6 +110,7 @@ async function install(host, port, bootstrapPath, templatePath) {
         readFile(bootstrapPath),
         readFile(templatePath)
     ]);
+
     if (!bootstrap.length || bootstrap.length >= MAX_LOADER_BYTES ||
         bootstrap.some(byte => byte > 0x7f))
         throw new Error("Bootstrap invalide; relancez npm run persist:build");
@@ -103,14 +121,16 @@ async function install(host, port, bootstrapPath, templatePath) {
     const token = randomUUID().replaceAll("-", "");
     console.log("Preparing persistent image...");
 
-    const bootstrapOutput = await runPayload(
-        host,
-        port,
-        'await log("Bootstrap eval started.");' +
+    const bootstrapOutput = await runPayload(host,
+                                             port,
+                                             "await log(\"Bootstrap eval started.\");" +
             bootstrap.toString("ascii") +
-            '\nawait log("Installer ready.");'
+            "\nawait log(\"Installer ready.\");"
     );
-    if (!bootstrapOutput) console.log("Installer bootstrap sent.");
+
+    if (!bootstrapOutput) {
+        console.log("Installer bootstrap sent.");
+    }
 
     const count = Math.ceil(base64.length / CHUNK_BYTES);
     for (let offset = 0, index = 1; offset < base64.length; offset += CHUNK_BYTES, index++) {
@@ -121,7 +141,10 @@ async function install(host, port, bootstrapPath, templatePath) {
             JSON.stringify(part) + ");await log(" +
             JSON.stringify(marker) + ");";
         const output = await runPayload(host, port, body);
-        if (!output) console.log(`Template ${index}/${count} sent.`);
+
+        if (!output) {
+            console.log(`Template ${index}/${count} sent.`);
+        }
     }
 
     const installed = "Installed. Restart the game, then open Load Game menu.";
@@ -132,9 +155,9 @@ async function install(host, port, bootstrapPath, templatePath) {
             "await log(" + JSON.stringify(installed) + ");",
         true
     );
+
     if (!finalOutput.split(/\r?\n/).includes(installed)) {
-        console.log(
-            "No completion log reached the PC. Wait for " +
+        console.log("No completion log reached the PC. Wait for " +
             `"${installed}" on the Switch before restarting.`
         );
     }
@@ -157,16 +180,19 @@ function parseArgs(args) {
     };
     for (let index = 0; index < args.length; index++) {
         const arg = args[index];
+
         if (arg === "--no-build") {
             options.rebuild = false;
             continue;
         }
+
         if (arg === "--debug-payload") {
             options.debugPayload = true;
             options.minifyPayload = false;
             options.payloadModeSpecified = true;
             continue;
         }
+
         if (arg === "--minify-payload") {
             // Opt-in: the minified chain stage fails to eval in the save
             // path ("Unexpected identifier", root cause open).
@@ -196,13 +222,20 @@ function parseArgs(args) {
         }
         if (arg === "--port" || arg === "--bootstrap" || arg === "--template") {
             const value = args[++index];
-            if (!value) throw new Error(`Missing value for ${arg}`);
+
+            if (!value) {
+                throw new Error(`Missing value for ${arg}`);
+            }
+
             const key = arg.slice(2);
             options[key] = key === "port" ? Number(value) : path.resolve(value);
         } else if (arg.startsWith("--")) {
             throw new Error(`Unknown option: ${arg}`);
-        } else positional.push(arg);
+        } else {
+            positional.push(arg);
+        }
     }
+
     if (positional.length !== 1) {
         throw new Error("Usage: npm run persist:install -- <IP_SWITCH> " +
             "[--port 9026] [--no-build] [--debug-payload] [--chain|--split] " +

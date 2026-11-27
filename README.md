@@ -105,19 +105,28 @@ Then, the loader automatically shows `Awaiting payload at <ip>:9026` and you are
 
 ### Race timing schedule
 
-The canary campaign uses this fixed schedule, in nanoseconds:
+The first attempt uses these built-in delays, in nanoseconds:
 
 ~~~js
 var roleDelays = [0, 300000, 350000, 450000, 550000, 650000, 1000000, 1200000, 1300000, 1700000];
 var guardDelays = [150000, 300000];
 ~~~
 
-The payload reads these values from [`src/core/config.mjs`](src/core/config.mjs). It does not load or save timing schedules in save data; changing the schedule requires changing the code.
+The built-in delays are in [`src/core/config.mjs`](src/core/config.mjs). After the controls pass, a safe failed campaign may adjust one delay for the next attempt when positive waves repeatedly fail the same timing gate. The adjustment stays in memory and is not saved in the game save. Change the source values to retune the baseline.
 
 ### Controls
 
 - **B**: stops after the current wave clean up
 - **Y**: toggle between normal and verbose summaries
+
+### Status lines
+
+- **`You just Civ Sevened your machine, congrats`**: the exploit succeeded and the elevated session is available as `globalThis.fspSrv` for follow-up payloads.
+- **`CANARY FLIPPED`**: the race qualification passed. The payload is still checking memory and promoting the filesystem session. Wait for the success message.
+- **`Canary did not flip.`**: this attempt did not qualify the race, so later stages were skipped. If the run retries, a later safe attempt may adjust one delay based on repeated positive-wave timing failures. If the final status says `STATE IS SAFE TO POWER OFF`, power off before another run.
+- **`STATE IS SAFE TO POWER OFF`**: cleanup verified that workers stopped, the candidate cache is safe or retired, `/hole` is gone, tracked allocations were released, all PID writes were restored, and no retained endpoint is active. Hold Power for 15 seconds and boot the console again before the next run.
+- **`STATE IS UNSAFE`**: do not close the game or reboot normally. Hard reboot by holding the power button for 15 seconds. See [the hard reboot explanation](BRICK_RISKS.md#why-a-hard-reboot-is-the-safe-option-here).
+- **`STATE IS UNKNOWN`**: cleanup could not be verified. Treat it as unsafe and hard reboot as described above.
 
 ## Booting kaiHEN manually
 
@@ -192,9 +201,23 @@ If you're having issues with a reduced success rate, etc, you should reset your 
 - Boot up civ7, let it boot up kaiHEN
 - Then all subsequent attempts to boot kaiHEN should, hopefully, be less painful.
 
-## Notes
+## How it works
 
-- You can learn about how the exploit works [there](https://github.com/ItsNerisma/CivSwitchFS/blob/main/HOW_IT_WORKS.md)
+Read [HOW_IT_WORKS.md](HOW_IT_WORKS.md) for the exploit walkthrough. The worker configuration and bench mode are in the source.
+
+## Project structure
+
+```text
+src/core.js          # payload entry point and flow
+src/core/            # steps, memory access, and FS communication
+src/core/config.mjs  # the whole exploit conf, tweak it if you want
+src/chain.mjs        # follow-up payload entry: the kaiHEN chain, sent after success
+src/chain-sd.mjs     # split chain variant: the save carries the promotion, kaiHEN loads from SD
+src/kaihen/          # the kaiHEN chain stages
+examples/            # small payload usage examples
+persist/             # persistence builder inputs, save codec, writer, and installer
+tools/               # build, send, persist, kaiHEN launcher, and checks
+```
 
 ## License
 
