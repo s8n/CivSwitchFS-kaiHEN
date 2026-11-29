@@ -268,6 +268,18 @@ const RELEASE_SOURCES = {
     "programs": {source: "programs/ounceshell.nro", directory: false}
 };
 
+// 20261128.1 and later ship the release as a sdcard/ tree plus bootstrap.bin
+// at the zip root, so an extracted release folder on the card looks like
+// /kaiHEN-2026xxxx/sdcard/kaihen/bin/... instead of /kaiHEN-2026xxxx/ro/...
+const SDCARD_RELEASE_SOURCES = {
+    "bootstrap": {source: "bootstrap.bin", directory: false},
+    "ro": {source: "kaihen/bin/ro", directory: true},
+    "hen": {source: "kaihen/bin/hen", directory: true},
+    "game": {source: "kaihen/bin/game", directory: true},
+    "hbmenu": {source: "hbmenu.nro", directory: false},
+    "programs": {source: "switch/ounceshell/ounceshell.nro", directory: false}
+};
+
 function sdRenamePath(context, sd, from, to, directory) {
     const slots = arenaSlots(context);
     writeStr(slots.path, from);
@@ -285,24 +297,38 @@ function sdRenamePath(context, sd, from, to, directory) {
 // the SD root into its expected place. Returns the manifest names moved.
 export async function relocateSdRelease(context, missing) {
     const manifest = globalThis.__KH_MANIFEST || {};
-    const wanted = missing.filter(name => manifest[name] && RELEASE_SOURCES[name]);
+    const wanted = missing.filter(name => manifest[name] &&
+        (RELEASE_SOURCES[name] || SDCARD_RELEASE_SOURCES[name]));
     if (!wanted.length) return [];
     const sd = openSdCard(context);
     const list = runtime.ipcListDirectory(sd, "/", 3);
     check(list.error === 0, "SD root listing failed: " + list.error);
     // Candidate: a root entry named kaiHEN* (any case) that is not our own
-    // lowercase /kaihen target and holds bootstrap.bin at its root.
+    // lowercase /kaihen target and holds bootstrap.bin at its root, either
+    // directly (pre-20261128 layout) or under sdcard/ (20261128.1 on).
     const candidates = list.entries.filter(entry =>
         entry.type === 0 && /^kaihen/i.test(entry.name) &&
         entry.name.toLowerCase() !== "kaihen");
     for (const candidate of candidates) {
         const root = "/" + candidate.name;
-        const probe = sdGetEntryType(context, sd, root + "/bootstrap.bin");
-        if (!(probe.transport === 0 && probe.result === 0)) continue;
+        const present = path => {
+            const probe = sdGetEntryType(context, sd, root + "/" + path);
+            return probe.transport === 0 && probe.result === 0;
+        };
+        let base = null;
+        let sources = RELEASE_SOURCES;
+        if (present("bootstrap.bin")) {
+            base = root;
+        } else if (present("sdcard/bootstrap.bin")) {
+            base = root + "/sdcard";
+            sources = SDCARD_RELEASE_SOURCES;
+        }
+        if (!base) continue;
         const moved = [];
         for (const name of wanted) {
-            const item = RELEASE_SOURCES[name];
-            const from = root + "/" + item.source;
+            const item = sources[name];
+            if (!item) continue;
+            const from = base + "/" + item.source;
             const to = manifest[name].path;
             const source = sdGetEntryType(context, sd, from);
             if (!(source.transport === 0 && source.result === 0)) continue;

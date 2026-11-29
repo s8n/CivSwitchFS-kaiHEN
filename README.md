@@ -26,7 +26,7 @@ Beware that fs vuln can be risky to utilize and may corrupt things like your sav
 - Nintendo Switch 2, firmware **23.0.1** (only exFAT fw tested, FAT32 should work too). Do not use on lower firmware!
 - **Civilization VII 1.0.0**, physical cartridge
 - CivSwitch Remote JS Loader already running (follow [CivSwitch instructions](https://github.com/Gezine/CivSwitch))
-- kaiHEN 20261117.1 (later versions may not work)
+- kaiHEN 20261128.1
 
 ### Requirements
 
@@ -81,19 +81,45 @@ Currently the official kaiHEN distribution has a different file layout than it e
 
 The copy in this repo's releases is going to match the SD format, but if you want to make your own, e.g. to run a later version, structure it like so:
 
-| kaiHEN release file | SD card path |
+| kaiHEN release file (20261128.1) | SD card path |
 |---|---|
 | `bootstrap.bin` | `/kaihen/bin/bootstrap.bin` |
-| `ro/main` | `/kaihen/bin/ro/main` |
-| `hen/main` | `/kaihen/bin/hen/main` |
-| `game/main` | `/kaihen/bin/game/main` |
-| `hbmenu.nro` | `/hbmenu.nro` |
-| `programs/ounceshell.nro` | `/switch/ounceshell/ounceshell.nro` |
+| `sdcard/kaihen/bin/ro/main` | `/kaihen/bin/ro/main` |
+| `sdcard/kaihen/bin/hen/main` | `/kaihen/bin/hen/main` |
+| `sdcard/kaihen/bin/game/main` | `/kaihen/bin/game/main` |
+| `sdcard/hbmenu.nro` | `/hbmenu.nro` |
+| `sdcard/switch/ounceshell/ounceshell.nro` | `/switch/ounceshell/ounceshell.nro` |
+
+Releases up to 20261127 kept the programs outside `sdcard/`, as
+`ro/main`, `hen/main`, … and `programs/ounceshell.nro`; both layouts are
+understood.
 
 If a file is missing, the chain refuses right after the promotion with
 `SD files missing: …` instead of wasting the boot.
 
-Extracting the official kaiHEN zip straight onto the card root may also work, there's code to catch that case.
+Extracting the official kaiHEN zip straight onto the card root also
+works: the chain finds the `kaiHEN-*` folder (including its `sdcard/`
+tree) and relocates the files itself.
+
+### Shared libraries (20261128.1 and later)
+
+20261128.1 programs are dynamically linked: `sdcard/kaihen/lib/`
+(`libounce`, `libstdc++`, Vulkan, GL) and `sdcard/kaihen/system.json`
+have to be on the card, or programs stop at `2346-0201`/`2346-0202` in
+the menu.
+
+The release zip in this repo's releases carries both, plus
+`kaihen/kaihen-civswitch.json` (the compatibility descriptor the chain
+reads), so extracting it onto the card root is all that is needed. The
+launcher stages only the chain files, so when you point `--dir` at an
+official release folder, copy that folder's `sdcard/` tree to the card
+root once yourself.
+
+Rebuild the release zip from an unpacked official release with:
+
+```sh
+node tools/release-kaihen.mjs /path/to/kaiHEN-20261128.1
+```
 
 To run a different kaiHEN build than the pinned one, create an empty
 file `/kaihen/civswitchfs-skipcheck` on the card: the chain then skips
@@ -133,8 +159,8 @@ The payload reads these values from [`src/core/config.mjs`](src/core/config.mjs)
 boot. Once kaiHEN runs, holding R while opening a game starts hbmenu
 instead of the game. kaiHEN normally starts from SmileBASIC (a Switch
 game with a built-in BASIC interpreter); this chain starts it from
-Civilization VII. Targets the **20261117.1** release on firmware 23.0.1;
-the previous **20261116** chain was verified both docked (Ethernet) and
+Civilization VII. Targets the **20261128.1** release on firmware 23.0.1;
+the previous **20261117.1** chain was verified both docked (Ethernet) and
 undocked (WiFi).
 
 On top of the usual setup you need:
@@ -147,7 +173,7 @@ Run the exploit first, wait for the success line, then the launcher:
 
 ```sh
 npm run send -- <console-ip>      # wait for "You just Civ Sevened"
-node tools/kaihen.mjs <console-ip> --dir /path/to/kaiHEN-20261117.1
+node tools/kaihen.mjs <console-ip> --dir /path/to/kaiHEN-20261128.1
 ```
 
 A successful run ends with:
@@ -172,7 +198,7 @@ want to keep it.
 
 | Option | Effect |
 |---|---|
-| `--dir DIR` | kaiHEN release folder, in our SD-shaped layout (default `../kaiHEN-20261117.1` from the repo root) |
+| `--dir DIR` | kaiHEN release folder: the unpacked official zip (20261128.1, with its `sdcard/` tree) or our SD-shaped layout (default `../kaiHEN-20261128.1` from the repo root) |
 | `--status-only` | report SD state and exit |
 | `--force` | restage files even when their size already matches |
 | `--no-hbmenu`, `--no-programs` | skip staging those files |

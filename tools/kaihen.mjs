@@ -6,9 +6,10 @@
 //   node tools/kaihen.mjs CONSOLE-IP [--dir DIR] [--status-only]
 //                         [--force] [--no-hbmenu] [--no-programs]
 //
-// DIR is the unpacked kaiHEN release, in our SD-shaped layout (default:
-// kaiHEN-20261117.1 next to this
-// repository). The main CivSwitchFS payload must have succeeded on this boot.
+// DIR is the unpacked kaiHEN release, either official (20261128.1, with its
+// sdcard/ prefix) or our SD-shaped layout (default: kaiHEN-20261128.1 next to
+// this repository). The main CivSwitchFS payload must have succeeded on this
+// boot.
 
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -21,8 +22,8 @@ import {buildPayload, ROOT} from "./bundle.mjs";
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 // ROOT is the repo root; the default ship sits NEXT TO the repo
-// (../kaiHEN-20261117.1), per the README.
-const DEFAULT_SHIP = path.join(ROOT, "..", "kaiHEN-20261117.1");
+// (../kaiHEN-20261128.1), per the README.
+const DEFAULT_SHIP = path.join(ROOT, "..", "kaiHEN-20261128.1");
 const TIMEOUT_MS = 900_000;
 
 const sdPath = {
@@ -132,10 +133,21 @@ function send(host, port, code, label) {
     });
 }
 
-// Two ship layouts are supported, auto-detected per run:
-// - official: the upstream kaiHEN release zip as extracted (bootstrap.bin
-//   at the root, ro/main, hen/main, game/main, programs/ounceshell.nro)
+// Three ship layouts are supported, auto-detected per run:
+// - official-sdcard: the upstream kaiHEN release zip from 20261128.1 on
+//   (bootstrap.bin at the root, everything else under sdcard/)
+// - official: the older upstream layout (bootstrap.bin at the root,
+//   ro/main, hen/main, game/main, programs/ounceshell.nro)
 // - shaped: our release format, already in the SD layout
+const officialSdcardFiles = {
+    "bootstrap": "bootstrap.bin",
+    "ro": "sdcard/kaihen/bin/ro/main",
+    "hen": "sdcard/kaihen/bin/hen/main",
+    "game": "sdcard/kaihen/bin/game/main",
+    "hbmenu": "sdcard/hbmenu.nro",
+    "programs": "sdcard/switch/ounceshell/ounceshell.nro"
+};
+
 const officialFiles = {
     "bootstrap": "bootstrap.bin",
     "ro": "ro/main",
@@ -154,13 +166,35 @@ const shapedFiles = {
     "programs": "switch/ounceshell/ounceshell.nro"
 };
 
+async function existsIn(ship, rel) {
+    return fsp.access(path.join(ship, rel)).then(() => true, () => false);
+}
+
+// Which of the three layouts a release folder is in, or null if none.
+async function shipLayout(ship) {
+    if (await existsIn(ship, shapedFiles.bootstrap)) return shapedFiles;
+    if (await existsIn(ship, "sdcard/kaihen/bin/ro/main")) return officialSdcardFiles;
+    if (await existsIn(ship, "ro/main")) return officialFiles;
+    return null;
+}
+
 async function manifestFor(options) {
     const names = ["bootstrap", "ro", "hen", "game",
         ...(options.hbmenu ? ["hbmenu"] : []),
         ...(options.programs ? ["programs"] : [])];
-    const shaped = await fsp.access(path.join(options.ship,
-        "kaihen/bin/bootstrap.bin")).then(() => true, () => false);
-    const localFiles = shaped ? shapedFiles : officialFiles;
+    const localFiles = await shipLayout(options.ship);
+    if (!localFiles)
+        throw Error("kaiHEN release layout not recognized in " +
+            options.ship + " (expected an unpacked official release with " +
+            "its sdcard/ tree, or the SD-shaped layout)");
+    const missing = [];
+    for (const name of names) {
+        if (!await existsIn(options.ship, localFiles[name]))
+            missing.push(localFiles[name]);
+    }
+    if (missing.length)
+        throw Error("kaiHEN release is incomplete in " + options.ship +
+            " — missing " + missing.join(", "));
     const files = [];
     for (const name of names) {
         const source = path.join(options.ship, localFiles[name]);
@@ -233,14 +267,16 @@ async function main() {
         return;
     }
     // Same layout probe as manifestFor: shaped ships keep the chain files
-    // under kaihen/bin/, official zips at the root.
-    const shaped = await fsp.access(path.join(options.ship,
-        "kaihen/bin/bootstrap.bin")).then(() => true, () => false);
-    const prefix = shaped ? "kaihen/bin/" : "";
-    for (const file of ["bootstrap.bin", "ro/main", "hen/main", "game/main"]) {
-        const present = fs.statSync(path.join(options.ship, prefix + file),
+    // under kaihen/bin/, 20261128.1 zips under sdcard/, older ones flat.
+    const localFiles = await shipLayout(options.ship);
+    if (!localFiles)
+        throw Error("kaiHEN release layout not recognized in " +
+            options.ship + " (expected an unpacked official release with " +
+            "its sdcard/ tree, or the SD-shaped layout)");
+    for (const file of ["bootstrap", "ro", "hen", "game"]) {
+        const present = fs.statSync(path.join(options.ship, localFiles[file]),
             {throwIfNoEntry: false})?.isFile();
-        if (!present) throw Error(`Missing ${path.join(options.ship, prefix + file)}`);
+        if (!present) throw Error(`Missing ${path.join(options.ship, localFiles[file])}`);
     }
     const files = await manifestFor(options);
     // Part 2 of the split persistent chain: the kaiHEN bundle itself,
