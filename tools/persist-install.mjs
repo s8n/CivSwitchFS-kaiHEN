@@ -45,7 +45,15 @@ function sendAndWait(host, port, code, timeoutMs = 60_000) {
             if (error) reject(error);
             else resolve(value);
         }
-        socket.once("connect", () => socket.end(payload));
+        socket.once("connect", async () => {
+            const step = 4096;
+            for (let i = 0; i < payload.length; i += step) {
+                socket.write(payload.subarray(i, i + step));
+                await new Promise(r => setTimeout(r, 20));
+            }
+            await new Promise(r => setTimeout(r, 300));
+            socket.end();
+        });
         // Show logs when available, without requiring a loader relay.
         socket.on("data", chunk => chunks.push(chunk));
         socket.once("end", () => finish(
