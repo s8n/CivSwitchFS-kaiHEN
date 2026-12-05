@@ -592,8 +592,17 @@ export function analyzeWave(profile, wave, waveData, group, createPinThisWave, i
     if (createPinThisWave)
         pinFirstWaveQualified = pinShapeOk && pinWindowOk && pinCostOk && restored;
 
+    var isPositiveProfile = profile === "positive" ||
+        profile.indexOf("cache") === 0;
     var changedPaths = [];
-    if (canaryResult !== 0 || canaryType !== 1) changedPaths.push("canary");
+    if (canaryResult !== 0 || canaryType !== 1) {
+        var canaryPostHealthy = health.transport === 0 &&
+            health.result === 0 && health.type === 1;
+        var canaryTransient = isPositiveProfile &&
+            canonicalResultCode(canaryResult) === 0x2EEA02 &&
+            canaryPostHealthy;
+        if (!canaryTransient) changedPaths.push("canary");
+    }
     for (var fi = 0; fi < fillerResults.length; fi++)
         if (canonicalResultCode(fillerResults[fi]) !== 0x202)
             changedPaths.push(config.roleLabels[fillerRoles[fi]]);
@@ -611,7 +620,6 @@ export function analyzeWave(profile, wave, waveData, group, createPinThisWave, i
     var reservationExpected = group.reserved === 59 &&
         group.failures.length === 0 && group.outer !== 0;
     var releaseWasSent = sendCodes[9] === 0;
-    var isPositiveProfile = profile === "positive" || profile.indexOf("cache") === 0;
     var pathsExpected = fillerResults.every(function(r) {
         var canonical = canonicalResultCode(r);
         return canonical === 0x202 ||
