@@ -78,7 +78,26 @@ npm install
    as usual. The next R-held launch opens hbmenu. If it doesn't work, restart your system and run Civ7 to try again.
 8. HEN lasts until the console restarts. To use homebrew again after a restart, go into Civ7 and hit load again.
 
+
 **Tip:** You can go to Civ 7 settings -> Console to disable opening movies.
+
+#### Stream the log to your PC (optional)
+
+The persisted save can include a UDP log streamer: add `--relay` to the
+persist install and every subsequent boot from the save streams its log to
+your PC.
+
+```sh
+npm run persist:chain -- <console-ip> --relay <pc-ip>
+```
+
+Open a second terminal on the PC, in this repository, and start the receiver:
+
+```sh
+npm run relay
+```
+
+Leave it running before the game loads the save: a receiver started later only sees the rest of the run. It prints the address it listens on, the file it writes under `logs/`, and this machine's addresses. It will listen as long as it is open, no need to relaunch it between runs.
 
 Note: To run a different kaiHEN build than the one marked as supported by
 the version of CivSwitchFS-kaiHEN you're running, create an empty
@@ -105,14 +124,12 @@ Then, the loader automatically shows `Awaiting payload at <ip>:9026` and you are
 
 ### Race timing schedule
 
-The first attempt uses these built-in delays, in nanoseconds:
-
 ~~~js
 var roleDelays = [0, 300000, 350000, 450000, 550000, 650000, 1000000, 1200000, 1300000, 1700000];
 var guardDelays = [150000, 300000];
 ~~~
 
-The built-in delays are in [`src/core/config.mjs`](src/core/config.mjs). After the controls pass, a safe failed campaign may adjust one delay for the next attempt when positive waves repeatedly fail the same timing gate. The adjustment stays in memory and is not saved in the game save. Change the source values to retune the baseline.
+These built-in delays are in [`src/core/config.mjs`](src/core/config.mjs). The wave is deterministic: the shot plan comes from a free run below the descriptor array, the guard dose is the lever on the buffer's distance, and the pin cost is learned then locked. The baseline schedule stays fixed for a run; change the source values to retune it.
 
 ### Controls
 
@@ -122,8 +139,8 @@ The built-in delays are in [`src/core/config.mjs`](src/core/config.mjs). After t
 ### Status lines
 
 - **`You just Civ Sevened your machine, congrats`**: the exploit succeeded and the elevated session is available as `globalThis.fspSrv` for follow-up payloads.
-- **`CANARY FLIPPED`**: the race qualification passed. The payload is still checking memory and promoting the filesystem session. Wait for the success message.
-- **`Canary did not flip.`**: this attempt did not qualify the race, so later stages were skipped. If the run retries, a later safe attempt may adjust one delay based on repeated positive-wave timing failures. If the final status says `STATE IS SAFE TO POWER OFF`, power off before another run.
+- **`Pin qualified before the candidate storage.`**: the direct path qualified its cache pin and is moving on to candidate setup and alias installation.
+- **`Cache alias readback is original` or `displaced`**: the copy did not confirm an alias at the configured marker. A safe retry keeps the same marker and allocation order. Four consecutive unusable readbacks stop the run.
 - **`STATE IS SAFE TO POWER OFF`**: cleanup verified that workers stopped, the candidate cache is safe or retired, `/hole` is gone, tracked allocations were released, all PID writes were restored, and no retained endpoint is active. Hold Power for 15 seconds and boot the console again before the next run.
 - **`STATE IS UNSAFE`**: do not close the game or reboot normally. Hard reboot by holding the power button for 15 seconds. See [the hard reboot explanation](BRICK_RISKS.md#why-a-hard-reboot-is-the-safe-option-here).
 - **`STATE IS UNKNOWN`**: cleanup could not be verified. Treat it as unsafe and hard reboot as described above.
@@ -201,6 +218,21 @@ If you're having issues with a reduced success rate, etc, you should reset your 
 - Boot up civ7, let it boot up kaiHEN
 - Then all subsequent attempts to boot kaiHEN should, hopefully, be less painful.
 
+A few more notes when runs keep failing:
+
+- **Every attempt reports `original` while the console is online**: every
+  failing log collected so far comes from a console with the network active.
+  The same consoles succeeded right after switching to airplane mode. Enable
+  airplane mode before launching Civilization VII, then load the save.
+- **Saving the log of a network run**: `npm run send -- --save-logs <console-ip>`
+  keeps every line in a timestamped file under `logs/` instead of scrolling it
+  on screen. It prints the file path when the run ends and turns verbose
+  summaries on.
+- A persisted save installed with `--relay` streams its logs to the PC
+  receiver (`npm run relay`), which is the easiest way to gather them.
+- If it doesn't work for you three times, it most likely won't work until you
+  change your heap state (airplane mode, less profile / saves etc).
+
 ## How it works
 
 Read [HOW_IT_WORKS.md](HOW_IT_WORKS.md) for the exploit walkthrough. The worker configuration and bench mode are in the source.
@@ -218,6 +250,23 @@ examples/            # small payload usage examples
 persist/             # persistence builder inputs, save codec, writer, and installer
 tools/               # build, send, persist, kaiHEN launcher, and checks
 ```
+
+- **`Pin qualified before the candidate storage.`**: the direct path qualified its cache pin and is moving on to candidate setup and alias installation.
+- **`Cache alias readback is original` or `displaced`**: the copy did not confirm an alias at the configured marker. A safe retry keeps the same marker and allocation order. Four consecutive unusable readbacks stop the run.
+- **Every attempt reports `original` while the console is online**: every failing log collected so far comes from a console with the network active. The same consoles succeeded right after switching to airplane mode. Enable airplane mode before launching Civilization VII, then load the save. 
+- **Saving the log of a network run**: `npm run send -- --save-logs <console-ip>` keeps every line in a timestamped file under `logs/` instead of scrolling it on screen. It prints the file path when the run ends and turns verbose summaries on.
+- You can use a persisted save with relay also to gather logs
+- If it doesn't work for you three time, it most likely won't work until you change your heap state (airplane mode, less profile / saves etc)
+- **`STATE IS SAFE TO RESTART`**: cleanup verified that workers stopped, the candidate cache is safe or retired, `/hole` is gone, tracked allocations were released, all PID writes were restored, and no retained endpoint is active. No known hazard forces a hard reboot before shutting down, but the hard reboot stays the lowest-risk exit, and the next run needs it anyway for a fresh heap.
+- **`STATE IS UNSAFE`**: do not close the game or reboot normally. Hard reboot by holding the power button for 15 seconds. See [the hard reboot explanation](BRICK_RISKS.md#why-a-hard-reboot-is-the-safe-option-here).
+- **`STATE IS UNKNOWN`**: cleanup could not be verified. Treat it as unsafe and hard reboot as described above.
+
+If several runs stop at the same alias readback state or memory discovery cannot find an address, start from a fresh Civ VII save and software data:
+
+1. Delete Civ VII save data in **System Settings > Data Management > Delete Save Data**. This also removes CivSwitchFS persistence stored in the game save.
+2. For a physical cartridge, eject it, select Civilization VII on the HOME menu, press **+**, then choose **Data Management > Delete Software**. Reinsert the cartridge afterward.
+3. Set up CivSwitch again, run `npm run persist -- <console-ip>` while its loader is reachable, then restart Civilization VII and load the prepared save.
+
 
 ## License
 

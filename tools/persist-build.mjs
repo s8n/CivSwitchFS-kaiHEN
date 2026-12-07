@@ -5,7 +5,7 @@ import {mkdir, readFile, writeFile} from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import esbuild from "esbuild";
-import {buildPayload, ROOT} from "./bundle.mjs";
+import {buildPayload, normalizeRelayHost, normalizeRelayPort, ROOT} from "./bundle.mjs";
 
 const PROFILE = "civ7-sdk-19f22ec5";
 const MAX_LOADER_BYTES = 500_000;
@@ -16,6 +16,8 @@ const PERSIST_DIR = path.join(ROOT, "persist");
 export async function buildPersistentImage(options = {}) {
     const debugPayload = options.debugPayload === true;
     const minifyPayload = options.minifyPayload === true;
+    const relayHost = options.relayHost || "";
+    const relayPort = options.relayPort || 0;
 
     if (debugPayload && minifyPayload) {
         throw new Error("Choose either --debug-payload or --minify-payload");
@@ -51,7 +53,10 @@ export async function buildPersistentImage(options = {}) {
             : options.split ? path.join(ROOT, "src/chain-sd.mjs")
             : undefined,
         debug: debugPayload,
-        minifyIdentifiers: minifyPayload
+        minifyIdentifiers: minifyPayload,
+        relayHost: relayHost,
+        relayPort: relayPort,
+        forceVerbose: relayHost !== ""
     });
     const assembled = injectPayload(core, payload.payload);
 
@@ -246,7 +251,9 @@ function readOptions(args) {
         // eval in the save path ("Unexpected identifier", root cause open).
         minifyPayload: false,
         chain: false,
-        split: false
+        split: false,
+        relayHost: "",
+        relayPort: 0
     };
     for (let index = 0; index < args.length; index++) {
         const arg = args[index];
@@ -281,6 +288,29 @@ function readOptions(args) {
             options.minifyPayload = false;
             continue;
         }
+
+        if (arg === "--relay") {
+            const value = args[++index];
+
+            if (!value) {
+                throw new Error("Missing value for --relay: the IPv4 address of this machine");
+            }
+
+            options.relayHost = normalizeRelayHost(value);
+            continue;
+        }
+
+        if (arg === "--relay-port") {
+            const value = args[++index];
+
+            if (!value) {
+                throw new Error("Missing value for --relay-port");
+            }
+
+            options.relayPort = normalizeRelayPort(value);
+            continue;
+        }
+
         if (["--core", "--template", "--decoder"].includes(arg)) {
             const value = args[++index];
 
