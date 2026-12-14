@@ -1,0 +1,25 @@
+version = 1
+
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 ave"
+SPDX-License-Identifier = "GPL-2.0-only"
+
+[[annotations]]
+path = ["src/core/**", "src/core.js"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 ItsNerisma"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "src/kaihen/sd-wait.mjs"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 LananaHWP"
+SPDX-License-Identifier = "GPL-2.0-only"
+
+[[annotations]]
+path = "persist/**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Gezine"
+SPDX-License-Identifier = "MIT"

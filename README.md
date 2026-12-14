@@ -310,9 +310,13 @@ If several runs stop at the same alias readback state or memory discovery cannot
 
 ## License
 
-CivSwitchFS is MIT, ns2jb and kaiHEN are GPL v2.0, and so the code ported from those in this repo are under GPL v2.0.
+CivSwitchFS is MIT, ns2jb and kaiHEN are GPL v2.0, and so the code
+ported from those in this repo are under GPL v2.0.
 
-See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for detailed notices.
+Per-file copyright and license information follows the
+[REUSE specification](https://reuse.software/) in
+[`REUSE.toml`](REUSE.toml). Canonical license texts are in
+[`LICENSES/`](LICENSES/). See also [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Standing on the shoulders of giants
 

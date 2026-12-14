@@ -5,7 +5,7 @@ import {mkdir, readFile, writeFile} from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import esbuild from "esbuild";
-import {buildPayload, normalizeRelayHost, normalizeRelayPort, ROOT, SRC_DIR} from "./bundle.mjs";
+import {buildPayload, normalizeRelayHost, normalizeRelayPort, ROOT} from "./bundle.mjs";
 
 const PROFILE = "civ7-sdk-19f22ec5";
 const MAX_LOADER_BYTES = 500_000;
@@ -277,12 +277,6 @@ function readOptions(args) {
         }
         if (arg === "--show-text") {
             options.showText = true;
-            continue;
-        }
-
-        if (arg === "--split") {
-            options.split = true;
-            options.entry = path.join(SRC_DIR, "chain-sd.mjs");
             continue;
         }
 
