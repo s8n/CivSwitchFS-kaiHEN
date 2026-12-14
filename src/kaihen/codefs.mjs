@@ -109,7 +109,7 @@ export function openCodeFileSystem(context, sourceRootHandle, title) {
             dump += (dump ? " " : "") + hex(Number(runtime.read32(slots.pkt +
                 BigInt(i * 4))));
         khLog("OpenCodeFileSystem transport " + hex(reply.transport) +
-            " handle " + hex(sourceRootHandle) + " reply words: " + dump);
+            " handle " + hex(sourceRootHandle) + " reply words: " + dump).catch(() => {});
     }
     check(reply.transport === 0, "OpenCodeFileSystem transport " + hex(reply.transport));
     check(reply.result === 0, "OpenCodeFileSystem failed: " + hex(reply.result));
@@ -156,8 +156,8 @@ export async function captureCodeFile(context, codeObject, name, limit) {
     let size = 0n;
     for (let i = 0; i < 15; i++) {
         if (sizeReply.words[i] === 0x4F434653) {
-            const lo = sizeReply.words[i + 2] | (sizeReply.words[i + 3] << 32);
-            const lo2 = sizeReply.words[i + 4] | (sizeReply.words[i + 5] << 32);
+            const lo = sizeReply.words[i + 2] + sizeReply.words[i + 3] * 0x100000000;
+            const lo2 = sizeReply.words[i + 4] + sizeReply.words[i + 5] * 0x100000000;
             if (lo > 0 && lo <= 0x100000) size = BigInt(lo);
             else if (lo2 > 0 && lo2 <= 0x100000) size = BigInt(lo2);
             else size = BigInt(lo);   // keep for the error message

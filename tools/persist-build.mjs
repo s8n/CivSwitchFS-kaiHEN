@@ -5,7 +5,7 @@ import {mkdir, readFile, writeFile} from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import esbuild from "esbuild";
-import {buildPayload, normalizeRelayHost, normalizeRelayPort, ROOT} from "./bundle.mjs";
+import {buildPayload, normalizeRelayHost, normalizeRelayPort, ROOT, SRC_DIR} from "./bundle.mjs";
 
 const PROFILE = "civ7-sdk-19f22ec5";
 const MAX_LOADER_BYTES = 500_000;
@@ -18,6 +18,8 @@ export async function buildPersistentImage(options = {}) {
     const minifyPayload = options.minifyPayload === true;
     const relayHost = options.relayHost || "";
     const relayPort = options.relayPort || 0;
+    // --split: use the SD-wait + kaiHEN chain entry instead of core.js
+    const entry = options.entry || null;
 
     if (debugPayload && minifyPayload) {
         throw new Error("Choose either --debug-payload or --minify-payload");
@@ -56,7 +58,8 @@ export async function buildPersistentImage(options = {}) {
         minifyIdentifiers: minifyPayload,
         relayHost: relayHost,
         relayPort: relayPort,
-        forceVerbose: relayHost !== ""
+        forceVerbose: relayHost !== "",
+        ...(entry ? {entry} : {})
     });
     const assembled = injectPayload(core, payload.payload);
 
@@ -253,6 +256,7 @@ function licenseBlock(label, license) {
 function readOptions(args) {
     const options = {
         showText: false,
+        split: false,
         debugPayload: false,
         // Minified build is the default; --no-minify-payload keeps the ESM names.
         minifyPayload: true,
@@ -273,6 +277,12 @@ function readOptions(args) {
         }
         if (arg === "--show-text") {
             options.showText = true;
+            continue;
+        }
+
+        if (arg === "--split") {
+            options.split = true;
+            options.entry = path.join(SRC_DIR, "chain-sd.mjs");
             continue;
         }
 

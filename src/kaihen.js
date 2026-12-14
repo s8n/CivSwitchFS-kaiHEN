@@ -43,6 +43,7 @@ import {RO_TITLE, readU64LE, arenaAlloc, track, u64Bytes, bytesToHex}
     from "./kaihen/state.mjs";
 import {PAYLOAD_VERSION} from "./version.mjs";
 import {buildCmif, bareSendTransport, cmifSend} from "./kaihen/wire.mjs";
+import {retireCacheAlias} from "./kaihen/retire.mjs";
 
 const {waitMs, closeHandle, log, sendIPC} = coreRuntime;
 
@@ -294,6 +295,18 @@ export async function run() {
 
     if (mode === "status") {
         // Status mode only needs the promoted session for SD access.
+        // Compat shim: Nerisma's CivSwitchFS stores the session in
+        // fspSrv + fsMemory; bridge to the fsKaihen shape status needs.
+        if (!globalThis.fsKaihen && globalThis.fspSrv && globalThis.fsMemory) {
+            globalThis.fsKaihen = {
+                domainSession: {handle: globalThis.fspSrv.handle,
+                                rootObj: globalThis.fspSrv.rootObj},
+                candidateHandle: globalThis.fsMemory.candidateHandle,
+                storageSize:     globalThis.fsMemory.storageSize,
+                endpoint:        globalThis.fsMemory.endpoint,
+                domainLayout:    globalThis.fsMemory.domainLayout
+            };
+        }
         const state = globalThis.fsKaihen;
         if (!state || !state.domainSession) {
             await khLog("NO SESSION: run the main CivSwitchFS payload first");
@@ -342,6 +355,9 @@ export async function run() {
         check(false, "one launch per boot: power-cycle first");
     }
 
+    ensureArena(context);
+    arenaSlots(context);
+
     // Fail fast when the SD card lacks the chain's files: the launch
     // stage consumes the boot, and a missing bootstrap/ro/hen/game would
     // waste it (the sink-absent path used to discover this only at the
@@ -361,6 +377,8 @@ export async function run() {
         if (context.sdSkipCheck)
             await khLog("SD: /kaihen/civswitchfs-skipcheck present — " +
                 "file identity checks skipped (presence only)");
+        if (globalThis.__KH_SINK && globalThis.__KH_SINK.complete)
+            await materializeSinkFiles(context);
         const missing = await verifySdFiles(context);
         const requiredMissing = missing.filter(name => !optional(name));
         if (requiredMissing.length) {
@@ -380,8 +398,6 @@ export async function run() {
         await khLog("SD manifest present: " +
             Object.keys(globalThis.__KH_MANIFEST).join(", "));
     }
-    ensureArena(context);
-    arenaSlots(context);
     // Close handles leaked by earlier failed runs on this boot (they release
     // the FS-side sm/pm sessions those runs opened; a stale pm:dmnt lease is
     // what failed run 8's lookup with 0x615 after two leaked attempts).
@@ -722,46 +738,15 @@ export async function run() {
         await khLog("completed stages: " + stages.join(" > "));
         throw error;
     } finally {
-        // Retire the IStorage cache alias so stale heap pointers don't
-        // persist in the BC save.  Every writeFs call during the chain
-        // wrote heap-targeted bytes into the dirty buffer via
-        // write-through; intermediate commits (donor, cleanupDonor)
-        // flushed them to NAND.
-        //
-        // A plain ipcStorageWrite at offset 0 goes through the alias
-        // and lands in the heap, not the save. Invalidating the I/O
-        // cache first drops the dirty buffer entries so the subsequent
-        // write bypasses the alias and reaches the backing store.
         try {
-            if (context.candidateHandle) {
-                runtime.ipcStorageInvalidate(
-                    context.candidateHandle, 0, 0x8000);
-
-                const retireBuf = runtime.allocPage(0x1000);
-                for (let i = 0; i < 16; i++)
-                    runtime.write8(retireBuf + BigInt(i), 0x42n);
-                runtime.ipcStorageWrite(
-                    context.candidateHandle, 0n, retireBuf, 16);
-
-                const saveMount = runtime.openMount("save");
-                if (saveMount && saveMount.handle) {
-                    const pkt = runtime.allocPage(0x2000);
-                    const commitReply = cmifSend(saveMount.handle,
-                        {pkt, cmd: 10, input: [], rawWords: 8});
-                    closeHandle(saveMount.handle);
-                    await khLog("RETIRE: cache invalidated + " +
-                        "alias neutralised tx=" +
-                        hex(commitReply.transport || 0) +
-                        " rc=" + hex(commitReply.result || 0));
-                }
-            }
+            await retireCacheAlias(context);
         } catch (retireError) {
             try {
                 await khLog("RETIRE: best-effort failed: " +
                     String(retireError?.message || retireError));
             } catch (_) { /* silent */ }
         }
-        
+
         if (!context.henStartup) {
             // Failed run: release every tracked handle (reverse order) so the
             // boot stays reusable — leaked sm/pm sessions otherwise exhaust

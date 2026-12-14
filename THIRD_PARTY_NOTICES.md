@@ -54,6 +54,18 @@ vendored here.
 Only the documented technique (reserved-gap allocator race) and publicly
 described behavior were used. No ns2jb source code is included.
 
+## CivSwitchFS-Kaihen-Split
+
+- Project: [CivSwitchFS-Kaihen-Split](https://github.com/LananaHWP/CivSwitchFS-Kaihen-Split)
+- Author: LananaHWP
+- License: GNU General Public License v2.0
+
+Split-chain tooling and offline save builder for CivSwitchFS-kaiHEN.
+Adds the SD-wait post-promotion flow (`src/kaihen/sd-wait.mjs`,
+`src/chain-sd.mjs`), the endpoint buffer fix in `src/kaihen/endpoint.mjs`,
+the identity-objects fallback in `src/kaihen/objects.mjs`, the compat shim
+in `src/kaihen/state.mjs`, and the offline save builder `tools/make-save.mjs`.
+
 ## CivSwitch MIT license text
 
 The CivSwitch projects are distributed under the MIT license:

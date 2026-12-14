@@ -217,6 +217,19 @@ export function stageRecord(name) {
 
 export function createContext() {
     loadLedger();
+    // Compatibility shim: main CivSwitchFS (>= ladder build) stores the
+    // session split across globalThis.fspSrv and globalThis.fsMemory rather
+    // than the merged globalThis.fsKaihen the kaiHEN chain expects.
+    if (!globalThis.fsKaihen && globalThis.fspSrv && globalThis.fsMemory) {
+        globalThis.fsKaihen = {
+            domainSession: {handle: globalThis.fspSrv.handle,
+                            rootObj: globalThis.fspSrv.rootObj},
+            candidateHandle: globalThis.fsMemory.candidateHandle,
+            storageSize:     globalThis.fsMemory.storageSize,
+            endpoint:        globalThis.fsMemory.endpoint,
+            domainLayout:    globalThis.fsMemory.domainLayout
+        };
+    }
     const state = globalThis.fsKaihen;
     check(state && state.domainSession && state.candidateHandle &&
         state.endpoint && state.domainLayout,

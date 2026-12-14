@@ -17,6 +17,13 @@ const DATA_OFF = 0x4000;
 const DATA_ENTRY = 0x90;
 const ARRAY_LEN = 0x5a0;
 
+// readFs/writeFs move at most one data bucket (0x4000) per IPC, and the FS
+// server writes that many bytes into the buffer. Allocating 0x1000 here made
+// the layout stage's 0x4000-byte table-page read overflow the game heap by
+// ~4-8 KiB (allocPage adds 0x2000 of slack, not a full extra bucket); the
+// game process died right after "FR1 table scan".
+const BUF_BYTES = 0x4000;
+
 // Live-endpoint pin: late-run reads observed context.ep reading armed and
 // unarmed with no intervening await (runs 119-129 — heap interference
 // suspected). The stage-1 ep object is remembered here; readFs/writeFs fall
@@ -38,10 +45,12 @@ export async function armEndpoint(context) {
         dataEntryOffset: saved.dataEntryOffset || DATA_ENTRY,
         pointer: 0, armed: false
     };
-    ep.readBuf = allocPage(0x1000);
-    ep.writeBuf = allocPage(0x1000);
+    ep.readBuf = allocPage(BUF_BYTES);
+    ep.writeBuf = allocPage(BUF_BYTES);
 
     async function storageRead(offset, length, stage) {
+        check(Number.isInteger(length) && length > 0 && length <= BUF_BYTES,
+            "endpoint read length out of range: " + length);
         const reply = ipcStorageRead(context.candidateHandle, BigInt(offset),
             length, ep.readBuf);
         check(reply.transport === 0 && reply.error === 0,
@@ -51,6 +60,9 @@ export async function armEndpoint(context) {
     }
 
     async function storageWrite(offset, bytes, stage) {
+        check(Array.isArray(bytes) && bytes.length > 0 &&
+            bytes.length <= BUF_BYTES,
+            "endpoint write length out of range: " + (bytes && bytes.length));
         writeNative(ep.writeBuf, bytes);
         const reply = ipcStorageWrite(context.candidateHandle, BigInt(offset),
             ep.writeBuf, bytes.length);

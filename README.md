@@ -81,6 +81,20 @@ npm install
 
 **Tip:** You can go to Civ 7 settings -> Console to disable opening movies.
 
+#### Split persistent save
+
+The `--split` flag installs a promotion-only save that loads the kaiHEN
+chain from the SD card at `/kaihen/payload.js` instead of embedding it.
+kaiHEN updates become an SD file copy.
+
+   ```sh
+   npm run persist:split -- <console-ip>
+   ```
+
+> `npm run persist:chain` installs the full chain in the save.
+> `npm run persist:split` installs promotion only; kaiHEN loads from the
+> SD card, so updates are just an SD file copy.
+
 #### Stream the log to your PC (optional)
 
 The persisted save can include a UDP log streamer: add `--relay` to the
@@ -206,6 +220,21 @@ want to keep it.
   `launch complete`, you cannot update or restart kaiHEN without a restart; the launcher
   refuses a second launch on the same boot.
 
+### No-SD-first (microSD Express)
+
+Some Switch 2 hardware configurations cannot acquire FS while a microSD
+Express card is inserted: the card changes the fsp-srv heap layout and
+every race attempt misses. On those units the chain **must** start
+without the card.
+
+1. Boot Civ 7 with the SD card removed.
+2. Let the chain acquire FS. The persistent save prints
+   `CHAIN: promotion retained a session — waiting for the SD card`;
+   the manual flow prints `You just Civ Sevened your machine, congrats`.
+3. Insert the card and press **Later** on the reboot prompt.
+4. The chain waits for the filesystem to settle, then continues to
+   `/kaihen/payload.js`.
+
 ## Troubleshooting
 
 If you're having issues with a reduced success rate, etc, you should reset your save fully and reinstall. This is recommended to do when you're updating, especially if you're moving to v2 or onwards (v2 was released 2026-11-18).
@@ -217,6 +246,17 @@ If you're having issues with a reduced success rate, etc, you should reset your 
 - Restart your console fully instead of just the game, just for good measure
 - Boot up civ7, let it boot up kaiHEN
 - Then all subsequent attempts to boot kaiHEN should, hopefully, be less painful.
+
+- **`required SD files missing: attach` / `SD files not visible yet`**: the
+  card was detected before its directory cache settled. The chain reopens the
+  filesystem and retries. If it still times out, verify the file is at
+  `/kaihen/bin/attach/subsdk` and that the card is fully inserted. Press
+  **Later** on the reboot prompt; do not remove the card again.
+- **`payload.js` size 158,882**: that is the old broken build. Re-run
+  `node tools/kaihen.mjs <console-ip> --dir ...` once to restage the fixed
+  payload, or replace `/kaihen/payload.js` from a prepared SD tree.
+- **`hen(size)` or another `(size)` failure**: create the empty
+  `/kaihen/civswitchfs-skipcheck` file on the card to skip file-size checks.
 
 A few more notes when runs keep failing:
 
@@ -286,5 +326,6 @@ See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for 
 - [kurumuz](https://github.com/kurumuz) for kaiHEN and his ns2jb fork.
 - [pepsipu](https://gitlab.com/pepsipu/ns2jb) for discovering nsj2b vuln, and the ns2jb codebase.
 - epiccsolar, who got kaihen booting ~13 hours before me, this repo doesn't use her code, but I want to acknowledge her work.
+- [LananaHWP](https://github.com/LananaHWP/CivSwitchFS-Kaihen-Split) for the split-chain tooling, SD wait, endpoint buffer fix, and offline save builder.
 - LLMs were involved in the development of this. Please don't use it if you don't trust it.
 
