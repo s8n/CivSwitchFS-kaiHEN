@@ -55,7 +55,15 @@ npm install
    contents of its `sdcard/` folder to the root of your microSD card, also
    copy `bootstrap.bin` to `/kaihen/bin/bootstrap.bin` (our chain reads it
    from the card, unlike upstream's own acquisition tool), and then insert
-   the card **before** you start.
+   the card **before** you start. Alternatively, download and extract an
+   upstream [ouncebrew/kaihen](https://github.com/ouncebrew/kaihen)
+   release zip and run:
+
+   ```sh
+   npm run build:sd -- /path/to/extracted-release
+   ```
+
+   Copy the output (`dist/sd/`) to the card root.
 2. Set up a network connection that won't get you Nintendo server access.
    Be very careful with this. If you don't know how to do this right,
    DO NOT USE THIS YET. It's not worth the risk of getting the blacklist
@@ -85,7 +93,8 @@ npm install
 
 The `--split` flag installs a promotion-only save that loads the kaiHEN
 chain from the SD card at `/kaihen/payload.js` instead of embedding it.
-kaiHEN updates become an SD file copy.
+kaiHEN updates become an SD file copy — replace `payload.js` on the card
+without touching the save.
 
    ```sh
    npm run persist:split -- <console-ip>
@@ -94,6 +103,19 @@ kaiHEN updates become an SD file copy.
 > `npm run persist:chain` installs the full chain in the save.
 > `npm run persist:split` installs promotion only; kaiHEN loads from the
 > SD card, so updates are just an SD file copy.
+
+The `payload.js` file is included in our release zip
+(`kaiHEN-20261201-civswitchfs.zip`) under `sdcard/kaihen/`. If you are
+using an upstream release instead, `npm run build:sd` prepares the full
+SD card tree including `payload.js` and `kaihen-civswitch.json` (see
+step 1 above). To build only `payload.js`:
+
+   ```sh
+   npm run build:payload
+   ```
+
+This writes `dist/payload.js`. Copy it to `/kaihen/payload.js` on the SD
+card alongside the kaiHEN files from the upstream zip.
 
 #### Stream the log to your PC (optional)
 
@@ -288,7 +310,7 @@ src/chain-sd.mjs     # split chain variant: the save carries the promotion, kaiH
 src/kaihen/          # the kaiHEN chain stages
 examples/            # small payload usage examples
 persist/             # persistence builder inputs, save codec, writer, and installer
-tools/               # build, send, persist, kaiHEN launcher, and checks
+tools/               # build, send, persist, kaiHEN launcher, SD card builder, and checks
 ```
 
 - **`Pin qualified before the candidate storage.`**: the direct path qualified its cache pin and is moving on to candidate setup and alias installation.
