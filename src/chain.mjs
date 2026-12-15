@@ -19,13 +19,16 @@ import {SD_MANIFEST} from "./kaihen/state.mjs";
 const {log} = coreRuntime;
 
 export async function run() {
+    // Race first. The game process cannot open ns:am2 on Switch 2 (0x1015),
+    // so the SD wait runs inside kaihen.js after the promotion, through the
+    // elevated fsp-srv session — an untethered boot can insert the card
+    // after the race and before the chain needs it.
     await runPromotion();
 
-    // Gate on the retained-boot snapshot the chain re-derives from. A
-    // promotion lottery loss ends here without a launch, but the verdict
-    // line above still governs the next attempt: hard power-off first.
-    const state = globalThis.fsKaihen;
-    if (!state || !state.domainSession) {
+    // Gate on the retained-boot snapshot from Nerisma's promotion step.
+    // Nerisma stores the elevated session in globalThis.fspSrv + globalThis.fsMemory.
+    const fspSrv = globalThis.fspSrv;
+    if (!fspSrv || !fspSrv.handle) {
         await log("CHAIN: promotion did not retain a session — " +
             "kaiHEN not started; hard power-off (hold Power for " +
             "15 seconds), then boot again to retry");
@@ -36,5 +39,7 @@ export async function run() {
     globalThis.__KH_MODE = "run";
     globalThis.__KH_SKIP = ["dx", "probes"];
     globalThis.__KH_MANIFEST = SD_MANIFEST;
+    // Let kaihen.js wait for the card on its own context (no second arena).
+    globalThis.__KH_WAIT_SD = true;
     await runKaihen();
 }

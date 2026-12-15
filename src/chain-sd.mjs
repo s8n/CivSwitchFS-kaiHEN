@@ -15,11 +15,19 @@ import coreRuntime from "./core/runtime.mjs";
 import {run as runPromotion} from "./core.js";
 import {SD_MANIFEST, ensureArena, arenaSlots} from "./kaihen/state.mjs";
 import {openSdCard, sdGetEntryType, sdReadFile} from "./kaihen/sdcard.mjs";
+import {waitForSdCard} from "./kaihen/sd-wait.mjs";
 
 const {log} = coreRuntime;
 
 const PART2_PATH = "/kaihen/payload.js";
 const PART2_MAX = 512 * 1024;
+// The wait does not just probe "/": it holds until every required ship file
+// plus payload.js is visible. Inserting the card mid-boot can expose the root
+// before the FAT directory cache shows /kaihen/bin/attach.
+const SD_PROBE_PATHS = Object.entries(SD_MANIFEST)
+    .filter(([, item]) => !item.optional)
+    .map(([, item]) => item.path)
+    .concat([PART2_PATH]);
 
 function bytesToSource(bytes) {
     // Chunked conversion: String.fromCharCode.apply has an argument
@@ -32,29 +40,35 @@ function bytesToSource(bytes) {
 }
 
 export async function run() {
+    // Race first. ns:am2 is denied to the game process on Switch 2 (0x1015),
+    // so the "insert the card after boot" wait cannot run before promotion;
+    // it runs below through the elevated fsp-srv session instead.
     await runPromotion();
 
-    // Gate on the retained-boot snapshot the chain re-derives from. A
-    // promotion lottery loss ends here without a launch, but the verdict
-    // line above still governs the next attempt: hard power-off first.
-    const state = globalThis.fsKaihen;
-    if (!state || !state.domainSession) {
+    // Gate on the retained-boot snapshot from Nerisma's promotion step.
+    // Nerisma stores the elevated session in globalThis.fspSrv + globalThis.fsMemory.
+    const fspSrv = globalThis.fspSrv;
+    const fsMemory = globalThis.fsMemory;
+    if (!fspSrv || !fspSrv.handle) {
         await log("CHAIN: promotion did not retain a session — " +
             "kaiHEN not started; hard power-off (hold Power for " +
             "15 seconds), then boot again to retry");
         return;
     }
 
-    await log("CHAIN: promotion retained a session — " +
-        "loading kaiHEN from " + PART2_PATH);
-    // The status-mode context shape: the promoted session plus the IPC
-    // arena, exactly what the sdcard helpers need (proven by status mode).
+    // Build the minimal context the SD card helpers need: elevated session
+    // handle + rootObj, plus the candidate IStorage handle for the arena.
+    const state = {domainSession: fspSrv, candidateHandle: fsMemory.candidateHandle};
     const context = {state,
-        fspSrv: {handle: state.domainSession.handle,
-            rootObj: state.domainSession.rootObj},
-        candidateHandle: state.candidateHandle, handles: []};
+        fspSrv: fspSrv,
+        candidateHandle: fsMemory.candidateHandle, handles: []};
     ensureArena(context);
     arenaSlots(context);
+
+    await log("CHAIN: promotion retained a session — waiting for the SD card");
+    await waitForSdCard(context, {probePaths: SD_PROBE_PATHS,
+        fileTimeoutMs: 30000});
+    await log("CHAIN: SD card ready — loading kaiHEN from " + PART2_PATH);
     const sd = openSdCard(context);
     const entry = sdGetEntryType(context, sd, PART2_PATH);
     if (!(entry.transport === 0 && entry.result === 0))

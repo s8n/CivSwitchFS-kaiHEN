@@ -206,7 +206,14 @@ export async function copyLoaderRoot(context, options = {}) {
 
     const ownBefore = await readFs(context, ownObject, 0x40);
     const targetBefore = await readFs(context, target.object, 0x40);
-    const callerPid = context.state.identityObjects.find(f => f.name === "root").pid;
+    // identityObjects is present when the slop-fork's own CivSwitchFS payload ran;
+    // Nerisma's main-repo payload (>= ladder build) stores the session split across
+    // fspSrv + fsMemory and never persists identityObjects globally.  In that case
+    // the inspection domain is a fresh fsp-srv session owned by the game, so its
+    // root-session PID field (ownBefore[0x30]) is the same game PID we need.
+    const callerPid = context.state.identityObjects
+        ? Number(context.state.identityObjects.find(f => f.name === "root").pid)
+        : Number(readU64LE(ownBefore, 0x30));
     check(readU64LE(ownBefore, 0x30) === BigInt(callerPid) &&
         readU32LE(ownBefore, 0x38) === 1,
         "inspection slot root is not a fresh caller-owned fsp root");

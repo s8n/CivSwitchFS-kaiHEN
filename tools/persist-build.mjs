@@ -18,6 +18,8 @@ export async function buildPersistentImage(options = {}) {
     const minifyPayload = options.minifyPayload === true;
     const relayHost = options.relayHost || "";
     const relayPort = options.relayPort || 0;
+    // --split: use the SD-wait + kaiHEN chain entry instead of core.js
+    const entry = options.entry || null;
 
     if (debugPayload && minifyPayload) {
         throw new Error("Choose either --debug-payload or --minify-payload");
@@ -56,7 +58,8 @@ export async function buildPersistentImage(options = {}) {
         minifyIdentifiers: minifyPayload,
         relayHost: relayHost,
         relayPort: relayPort,
-        forceVerbose: relayHost !== ""
+        forceVerbose: relayHost !== "",
+        ...(entry ? {entry} : {})
     });
     const assembled = injectPayload(core, payload.payload);
 
@@ -253,6 +256,7 @@ function licenseBlock(label, license) {
 function readOptions(args) {
     const options = {
         showText: false,
+        split: false,
         debugPayload: false,
         // Minified build is the default; --no-minify-payload keeps the ESM names.
         minifyPayload: true,
